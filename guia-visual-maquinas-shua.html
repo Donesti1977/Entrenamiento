@@ -1,0 +1,680 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Guía visual de las rutinas A y B del plan semanal con máquinas SHUA.">
+  <title>Guía visual · Máquinas SHUA</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #17232d;
+      --muted: #596873;
+      --blue: #2459df;
+      --blue-dark: #183da4;
+      --lime: #c9ef64;
+      --paper: #f3f6f8;
+      --white: #fff;
+      --line: #d7dfe5;
+      --soft-blue: #e8eefc;
+      --page: 1180px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--paper);
+      font-family: "Avenir Next", Avenir, "Segoe UI", sans-serif;
+      line-height: 1.55;
+    }
+
+    a { color: inherit; }
+
+    a:focus-visible {
+      outline: 3px solid var(--blue);
+      outline-offset: 4px;
+    }
+
+    .wrap {
+      width: min(var(--page), calc(100% - 48px));
+      margin-inline: auto;
+    }
+
+    .hero {
+      position: relative;
+      overflow: hidden;
+      padding: 46px 0 42px;
+      color: var(--white);
+      background: var(--ink);
+    }
+
+    .hero::after {
+      position: absolute;
+      right: -74px;
+      bottom: -218px;
+      width: 520px;
+      height: 520px;
+      border: 1px solid rgb(255 255 255 / 13%);
+      border-radius: 50%;
+      box-shadow: 0 0 0 46px rgb(255 255 255 / 3%), 0 0 0 92px rgb(255 255 255 / 3%);
+      content: "";
+      pointer-events: none;
+    }
+
+    .hero-inner {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 250px;
+      gap: 48px;
+      align-items: end;
+    }
+
+    .brand-line {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 20px;
+      color: #dce5eb;
+      font-size: .83rem;
+      font-weight: 650;
+      letter-spacing: .04em;
+    }
+
+    .brand-line::before {
+      width: 9px;
+      height: 9px;
+      border-radius: 2px;
+      background: var(--lime);
+      content: "";
+    }
+
+    h1 {
+      max-width: 720px;
+      margin: 0;
+      font-size: clamp(2.7rem, 6vw, 5rem);
+      font-weight: 730;
+      letter-spacing: -.065em;
+      line-height: .99;
+    }
+
+    .hero p {
+      max-width: 610px;
+      margin: 22px 0 0;
+      color: #c8d2da;
+      font-size: 1.04rem;
+    }
+
+    .hero-mark {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr 30px 1fr;
+      align-items: center;
+      padding: 21px 19px;
+      border: 1px solid rgb(255 255 255 / 21%);
+      background: rgb(255 255 255 / 4%);
+    }
+
+    .hero-mark span {
+      display: block;
+      font-size: 4.7rem;
+      font-weight: 760;
+      letter-spacing: -.08em;
+      line-height: .9;
+      text-align: center;
+    }
+
+    .hero-mark span:first-child { color: var(--lime); }
+    .hero-mark span:last-child { color: #fff; }
+    .hero-mark b { color: #8d9ba5; font-size: 1.3rem; text-align: center; }
+
+    .hero-mark small {
+      grid-column: 1 / -1;
+      margin-top: 16px;
+      color: #c8d2da;
+      font-size: .78rem;
+      text-align: center;
+    }
+
+    .quick-nav {
+      display: flex;
+      gap: 8px;
+      padding-block: 15px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .quick-nav a {
+      padding: 7px 12px;
+      color: var(--muted);
+      font-size: .88rem;
+      font-weight: 650;
+      text-decoration: none;
+    }
+
+    .quick-nav a:hover { color: var(--blue); }
+
+    .export-button {
+      margin-left: auto;
+      padding: 8px 14px;
+      border: 0;
+      color: var(--white);
+      background: var(--blue);
+      font: inherit;
+      font-size: .86rem;
+      font-weight: 720;
+      cursor: pointer;
+    }
+
+    .export-button:hover { background: var(--blue-dark); }
+
+    .export-button:focus-visible {
+      outline: 3px solid var(--blue);
+      outline-offset: 3px;
+    }
+
+    .week {
+      display: grid;
+      grid-template-columns: 190px 1fr;
+      gap: 24px;
+      align-items: start;
+      padding: 31px 0 36px;
+    }
+
+    .week h2, .section-heading h2 {
+      margin: 0;
+      font-size: 1.38rem;
+      letter-spacing: -.035em;
+      line-height: 1.2;
+    }
+
+    .week-intro p {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: .9rem;
+    }
+
+    .week-days {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      border: 1px solid var(--line);
+      background: var(--white);
+    }
+
+    .day {
+      min-height: 90px;
+      padding: 13px 14px;
+      border-right: 1px solid var(--line);
+    }
+
+    .day:last-child { border-right: 0; }
+
+    .day strong {
+      display: block;
+      margin-bottom: 7px;
+      font-size: .82rem;
+    }
+
+    .day span {
+      display: inline-block;
+      padding: 2px 8px;
+      color: var(--blue-dark);
+      background: var(--soft-blue);
+      font-size: .76rem;
+      font-weight: 720;
+    }
+
+    .day.cardio span {
+      color: #43515a;
+      background: #e9eef1;
+    }
+
+    main { padding-bottom: 54px; }
+
+    .routine { padding-top: 10px; }
+
+    .section-heading {
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+      align-items: end;
+      margin: 0 0 17px;
+    }
+
+    .section-heading h2 {
+      font-size: 1.8rem;
+    }
+
+    .section-heading p {
+      margin: 5px 0 0;
+      color: var(--muted);
+      font-size: .92rem;
+    }
+
+    .dose {
+      flex: 0 0 auto;
+      padding: 8px 12px;
+      border-left: 3px solid var(--lime);
+      color: var(--ink);
+      background: var(--white);
+      font-size: .83rem;
+      font-weight: 700;
+    }
+
+    .exercise-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .exercise {
+      display: grid;
+      grid-template-columns: minmax(145px, 38%) minmax(0, 1fr);
+      min-width: 0;
+      border: 1px solid var(--line);
+      background: var(--white);
+    }
+
+    .machine-image {
+      display: grid;
+      min-height: 234px;
+      place-items: center;
+      overflow: hidden;
+      background: #edf1f3;
+    }
+
+    .machine-image img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-height: 234px;
+      padding: 13px;
+      object-fit: contain;
+      mix-blend-mode: multiply;
+    }
+
+    .exercise-copy {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      padding: 17px 17px 15px;
+    }
+
+    .exercise-name {
+      margin: 0;
+      font-size: 1.08rem;
+      font-weight: 740;
+      letter-spacing: -.025em;
+      line-height: 1.25;
+    }
+
+    .english-name {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: .78rem;
+    }
+
+    .machine-code {
+      display: inline-block;
+      margin-top: 10px;
+      padding: 3px 7px;
+      color: var(--blue-dark);
+      background: var(--soft-blue);
+      font-size: .76rem;
+      font-weight: 730;
+    }
+
+    .machine-code em {
+      color: var(--muted);
+      font-size: .7rem;
+      font-style: normal;
+      font-weight: 560;
+    }
+
+    .muscles {
+      margin: 10px 0 0;
+      color: var(--muted);
+      font-size: .83rem;
+    }
+
+    .prescription {
+      margin-top: 10px;
+      color: var(--ink);
+      font-size: .83rem;
+      font-weight: 720;
+    }
+
+    .cue {
+      margin: 7px 0 12px;
+      color: #394852;
+      font-size: .81rem;
+      line-height: 1.48;
+    }
+
+    .product-link {
+      margin-top: auto;
+      color: var(--blue-dark);
+      font-size: .8rem;
+      font-weight: 720;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 3px;
+    }
+
+    .routine + .routine {
+      margin-top: 38px;
+      padding-top: 32px;
+      border-top: 1px solid var(--line);
+    }
+
+    .note {
+      display: grid;
+      grid-template-columns: 38px 1fr;
+      gap: 13px;
+      margin-top: 22px;
+      padding: 16px 18px;
+      border: 1px solid #d5e0a9;
+      background: #f4f8e9;
+    }
+
+    .note-mark {
+      display: grid;
+      width: 32px;
+      height: 32px;
+      place-items: center;
+      color: var(--ink);
+      background: var(--lime);
+      font-weight: 800;
+    }
+
+    .note p {
+      margin: 0;
+      color: #3e4c36;
+      font-size: .88rem;
+    }
+
+    .footer {
+      padding: 20px 0 32px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: .8rem;
+    }
+
+    .footer a { color: var(--blue-dark); }
+
+    @media (max-width: 850px) {
+      .hero-inner { grid-template-columns: minmax(0, 1fr) 190px; gap: 25px; }
+      .hero-mark span { font-size: 3.8rem; }
+      .week { grid-template-columns: 1fr; gap: 14px; }
+      .exercise { grid-template-columns: minmax(120px, 34%) minmax(0, 1fr); }
+      .machine-image, .machine-image img { min-height: 205px; }
+    }
+
+    @media (max-width: 620px) {
+      .wrap { width: min(100% - 30px, var(--page)); }
+      .hero { padding: 34px 0 30px; }
+      .hero-inner { grid-template-columns: 1fr; gap: 23px; }
+      .hero-mark { width: min(100%, 260px); }
+      h1 { font-size: clamp(2.8rem, 14vw, 4.1rem); }
+      .quick-nav { overflow-x: auto; }
+      .quick-nav a { white-space: nowrap; }
+      .week-days { grid-template-columns: repeat(5, minmax(92px, 1fr)); overflow-x: auto; }
+      .day { min-height: 82px; padding: 11px 9px; }
+      .exercise-list { grid-template-columns: 1fr; }
+      .exercise { grid-template-columns: minmax(130px, 38%) minmax(0, 1fr); }
+      .machine-image, .machine-image img { min-height: 205px; }
+      .exercise-copy { padding: 14px 13px; }
+      .section-heading { align-items: flex-start; flex-direction: column; }
+      .dose { align-self: flex-start; }
+    }
+
+    @media (max-width: 390px) {
+      .exercise { grid-template-columns: 1fr; }
+      .machine-image, .machine-image img { min-height: 225px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+    }
+
+    @media print {
+      @page { size: A4; margin: 12mm; }
+      body { background: white; }
+      .hero { padding: 24px 0; print-color-adjust: exact; }
+      .quick-nav, .export-button { display: none; }
+      .wrap { width: 100%; }
+      .exercise, .week-days, .note, .machine-image { break-inside: avoid; }
+      .machine-image img { print-color-adjust: exact; }
+      .routine + .routine { break-before: page; }
+      .product-link { color: var(--ink); }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap hero-inner">
+      <div>
+        <div class="brand-line">Guía de sala · máquinas SHUA</div>
+        <h1>Encuentra tu máquina.<br>Entrena con confianza.</h1>
+        <p>Las rutinas A y B de tu plan, asociadas a las máquinas del catálogo SHUA. Toca el nombre de cada equipo para abrir su ficha.</p>
+      </div>
+      <div class="hero-mark" aria-label="Rutinas A y B">
+        <span>A</span><b>/</b><span>B</span>
+        <small>Fuerza de cuerpo completo</small>
+      </div>
+    </div>
+  </header>
+
+  <nav class="quick-nav wrap" aria-label="Secciones de la guía">
+    <a href="#semana">Semana</a>
+    <a href="#rutina-a">Rutina A</a>
+    <a href="#rutina-b">Rutina B</a>
+    <a href="#nota-codigos">Nota sobre modelos</a>
+    <button class="export-button" type="button" onclick="window.print()">Exportar a PDF</button>
+  </nav>
+
+  <section class="week wrap" id="semana" aria-labelledby="week-title">
+    <div class="week-intro">
+      <h2 id="week-title">Tu semana</h2>
+      <p>Sesiones a las 09:30 · bicicleta cada día</p>
+    </div>
+    <div class="week-days">
+      <div class="day"><strong>Lunes</strong><span>Rutina A + bici</span></div>
+      <div class="day cardio"><strong>Martes</strong><span>Bici + movilidad</span></div>
+      <div class="day"><strong>Miércoles</strong><span>Rutina B + bici</span></div>
+      <div class="day cardio"><strong>Jueves</strong><span>Bici + movilidad</span></div>
+      <div class="day"><strong>Viernes</strong><span>A + bici*</span></div>
+    </div>
+  </section>
+
+  <main class="wrap">
+    <section class="routine" id="rutina-a" aria-labelledby="routine-a-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="routine-a-title">Rutina A</h2>
+          <p>Lunes y viernes · prensa, empuje, tracción y abdomen</p>
+        </div>
+        <div class="dose">Semanas 1–2: 2 × 12 · Desde semana 3: 3 × 10–12</div>
+      </div>
+
+      <div class="exercise-list">
+        <article class="exercise">
+          <a class="machine-image" href="https://shuafitness.com/es/product/fuerza/88-selectorizado/sh-g8805/" target="_blank" rel="noopener" aria-label="Abrir ficha de SH-G8805">
+            <img src="img/prensa-piernas.png" alt="Máquina SHUA Seated Leg Press, prensa de piernas sentada" loading="lazy">
+          </a>
+          <div class="exercise-copy">
+            <h3 class="exercise-name">Prensa de piernas</h3>
+            <p class="english-name">Seated Leg Press</p>
+            <span class="machine-code">SH-G8805 <em>· catálogo: SH-G6809</em></span>
+            <p class="muscles">Cuádriceps y glúteos</p>
+            <p class="prescription">A: 2 × 12 → 3 × 10–12</p>
+            <p class="cue">Pies al ancho de hombros. Baja controlado hasta cerca de 90°; no bloquees las rodillas ni despegues la pelvis.</p>
+            <a class="product-link" href="https://shuafitness.com/es/product/fuerza/88-selectorizado/sh-g8805/" target="_blank" rel="noopener">Ver SH-G8805 en SHUA</a>
+          </div>
+        </article>
+
+        <article class="exercise">
+          <a class="machine-image" href="https://shuafitness.com/es/product/fuerza/88-selectorizado/sh-g8801/" target="_blank" rel="noopener" aria-label="Abrir ficha de SH-G8801">
+            <img src="img/press-pecho.png" alt="Máquina SHUA Chest Press, press de pecho sentado" loading="lazy">
+          </a>
+          <div class="exercise-copy">
+            <h3 class="exercise-name">Press de pecho</h3>
+            <p class="english-name">Chest Press</p>
+            <span class="machine-code">SH-G8801 <em>· catálogo: SH-G6801</em></span>
+            <p class="muscles">Pectoral, hombros y tríceps</p>
+            <p class="prescription">A: 2 × 12 → 3 × 10–12</p>
+            <p class="cue">Ajusta el asiento para que los agarres queden a media altura del pecho. Mantén la espalda apoyada y vuelve sin dejar chocar las placas.</p>
+            <a class="product-link" href="https://shuafitness.com/es/product/fuerza/88-selectorizado/sh-g8801/" target="_blank" rel="noopener">Ver SH-G8801 en SHUA</a>
+          </div>
+        </article>
+
+        <article class="exercise">
+          <a class="machine-image" href="https://shuafitness.com/es/product/fuerza/88-selectorizado/sh-g8803/" target="_blank" rel="noopener" aria-label="Abrir ficha de SH-G8803">
+            <img src="img/jalon-pecho.png" alt="Máquina SHUA Lat Pulldown, jalón al pecho" loading="lazy">
+          </a>
+          <div class="exercise-copy">
+            <h3 class="exercise-name">Jalón al pecho</h3>
+            <p class="english-name">Lat Pulldown</p>
+            <span class="machine-code">SH-G8803 <em>· catálogo 68: SH-G6806</em></span>
+            <p class="muscles">Dorsal ancho y espalda alta</p>
+            <p class="prescription">A: 2 × 12 → 3 × 10–12</p>
+            <p class="cue">Fija los muslos bajo el rodillo. Inclina apenas el torso y lleva los codos hacia abajo hasta acercar la barra al pecho alto.</p>
+            <a class="product-link" href="https://shuafitness.com/es/product/fuerza/88-selectorizado/sh-g8803/" target="_blank" rel="noopener">Ver SH-G8803 en SHUA</a>
+          </div>
+        </article>
+
+        <article class="exercise">
+          <a class="machine-image" href="https://shuafitness.com/es/product/fuerza/88-selectorizado/sh-g8807/" target="_blank" rel="noopener" aria-label="Abrir ficha de SH-G8807">
+            <img src="img/curl-femoral.png" alt="Máquina SHUA Prone Leg Curl, curl femoral tumbado" loading="lazy">
+          </a>
+          <div class="exercise-copy">
+            <h3 class="exercise-name">Curl femoral</h3>
+            <p class="english-name">Prone Leg Curl</p>
+            <span class="machine-code">SH-G8807 <em>· catálogo 68: SH-G6812</em></span>
+            <p class="muscles">Isquiotibiales</p>
+            <p class="prescription">A: 2 × 12 → 3 × 10–12</p>
+            <p class="cue">Alinea las rodillas con el eje de giro. Flexiona llevando los talones hacia los glúteos y regresa frenando el peso.</p>
+            <a class="product-link" href="https://shuafitness.com/es/product/fuerza/88-selectorizado/sh-g8807/" target="_blank" rel="noopener">Ver SH-G8807 en SHUA</a>
+          </div>
+        </article>
+
+        <article class="exercise">
+          <a class="machine-image" href="https://shuafitness.com/es/product/fuerza/88-selectorizado/sh-g8814/" target="_blank" rel="noopener" aria-label="Abrir ficha de SH-G8814">
+            <img src="img/abdominal.png" alt="Máquina SHUA Abdominal, entrenador abdominal sentado" loading="lazy">
+          </a>
+          <div class="exercise-copy">
+            <h3 class="exercise-name">Abdominales</h3>
+            <p class="english-name">Abdominal Trainer</p>
+            <span class="machine-code">SH-G8814 <em>· catálogo 68: SH-G6816</em></span>
+            <p class="muscles">Recto abdominal y zona media</p>
+            <p class="prescription">A: 2 × 10–12 → 3 × 12</p>
+            <p class="cue">Alinea el eje con la cintura. Exhala al enrollar el tronco; no tires de los agarres ni del cuello.</p>
+            <a class="product-link" href="https://shuafitness.com/es/product/fuerza/88-selectorizado/sh-g8814/" target="_blank" rel="noopener">Ver SH-G8814 en SHUA</a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="routine" id="rutina-b" aria-labelledby="routine-b-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="routine-b-title">Rutina B</h2>
+          <p>Miércoles · espalda, hombros y brazos</p>
+        </div>
+        <div class="dose">Semanas 1–2: 2 series · Desde semana 3: 3 series</div>
+      </div>
+
+      <div class="exercise-list">
+        <article class="exercise">
+          <a class="machine-image" href="https://shuafitness.com/es/product/fuerza/88-selectorizado/sh-g8804/" target="_blank" rel="noopener" aria-label="Abrir ficha de SH-G8804">
+            <img src="img/remo-sentado.png" alt="Máquina SHUA Seated Row, remo sentado" loading="lazy">
+          </a>
+          <div class="exercise-copy">
+            <h3 class="exercise-name">Remo sentado</h3>
+            <p class="english-name">Seated Row</p>
+            <span class="machine-code">SH-G8804 <em>· catálogo: SH-G6803</em></span>
+            <p class="muscles">Espalda media y romboides</p>
+            <p class="prescription">B: 2 × 12 → 3 × 10–12</p>
+            <p class="cue">Apoya el pecho en la almohadilla. Tira de los agarres hacia el abdomen llevando los codos atrás y juntando las escápulas.</p>
+            <a class="product-link" href="https://shuafitness.com/es/product/fuerza/88-selectorizado/sh-g8804/" target="_blank" rel="noopener">Ver SH-G8804 en SHUA</a>
+          </div>
+        </article>
+
+        <article class="exercise">
+          <a class="machine-image" href="https://shuafitness.com/es/product/fuerza/88-selectorizado/sh-g8802/" target="_blank" rel="noopener" aria-label="Abrir ficha de SH-G8802">
+            <img src="img/press-hombros.png" alt="Máquina SHUA Shoulder Press, press de hombros sentado" loading="lazy">
+          </a>
+          <div class="exercise-copy">
+            <h3 class="exercise-name">Press de hombros</h3>
+            <p class="english-name">Shoulder Press</p>
+            <span class="machine-code">SH-G8802 <em>· catálogo: SH-G6804</em></span>
+            <p class="muscles">Deltoides y tríceps</p>
+            <p class="prescription">B: 2 × 10–12 → 3 × 10–12</p>
+            <p class="cue">Coloca los agarres a la altura de los hombros. Empuja sin bloquear los codos y baja de forma controlada.</p>
+            <a class="product-link" href="https://shuafitness.com/es/product/fuerza/88-selectorizado/sh-g8802/" target="_blank" rel="noopener">Ver SH-G8802 en SHUA</a>
+          </div>
+        </article>
+
+        <article class="exercise">
+          <a class="machine-image" href="https://shuafitness.com/es/product/fuerza/88-selectorizado/sh-g8806/" target="_blank" rel="noopener" aria-label="Abrir ficha de SH-G8806">
+            <img src="img/extension-piernas.png" alt="Máquina SHUA Leg Extension, extensión de piernas" loading="lazy">
+          </a>
+          <div class="exercise-copy">
+            <h3 class="exercise-name">Extensión de piernas</h3>
+            <p class="english-name">Leg Extension</p>
+            <span class="machine-code">SH-G8806 <em>· catálogo 68: SH-G6810</em></span>
+            <p class="muscles">Cuádriceps</p>
+            <p class="prescription">B: 2 × 12 → 3 × 10–12</p>
+            <p class="cue">Alinea la rodilla con el eje de giro. Extiende casi hasta horizontal, pausa un segundo y baja en 2–3 segundos.</p>
+            <a class="product-link" href="https://shuafitness.com/es/product/fuerza/88-selectorizado/sh-g8806/" target="_blank" rel="noopener">Ver SH-G8806 en SHUA</a>
+          </div>
+        </article>
+
+        <article class="exercise">
+          <a class="machine-image" href="https://shuafitness.com/es/product/fuerza/88-selectorizado/sh-g8815/" target="_blank" rel="noopener" aria-label="Abrir ficha de SH-G8815">
+            <img src="img/estacion-brazos.png" alt="Máquina SHUA Biceps Curl y Triceps Press, estación dual para brazos" loading="lazy">
+          </a>
+          <div class="exercise-copy">
+            <h3 class="exercise-name">Curl de bíceps</h3>
+            <p class="english-name">Biceps Curl / Dual Station</p>
+            <span class="machine-code">SH-G8815 <em>· catálogo: SH-G6807</em></span>
+            <p class="muscles">Bíceps y antebrazo</p>
+            <p class="prescription">B: 2 × 12 → 3 × 10–12</p>
+            <p class="cue">Apoya los brazos en el pupitre y alinea los codos con el eje. Flexiona sin despegar los codos y baja casi por completo.</p>
+            <a class="product-link" href="https://shuafitness.com/es/product/fuerza/88-selectorizado/sh-g8815/" target="_blank" rel="noopener">Ver SH-G8815 en SHUA</a>
+          </div>
+        </article>
+
+        <article class="exercise">
+          <a class="machine-image" href="https://shuafitness.com/es/product/fuerza/88-selectorizado/sh-g8815/" target="_blank" rel="noopener" aria-label="Abrir ficha de SH-G8815">
+            <img src="img/estacion-brazos.png" alt="Estación dual SHUA SH-G8815 para ejercicios de bíceps y tríceps" loading="lazy">
+          </a>
+          <div class="exercise-copy">
+            <h3 class="exercise-name">Extensión de tríceps</h3>
+            <p class="english-name">Triceps Press</p>
+            <span class="machine-code">SH-G8815 <em>· catálogo: SH-G6808</em></span>
+            <p class="muscles">Tríceps braquial</p>
+            <p class="prescription">B: 2 × 12 → 3 × 10–12</p>
+            <p class="cue">En la estación dual, mantén los codos cerca del cuerpo y extiéndelos sin mover los hombros. También puedes usar la polea alta.</p>
+            <a class="product-link" href="https://shuafitness.com/es/product/fuerza/88-selectorizado/sh-g8815/" target="_blank" rel="noopener">Ver SH-G8815 en SHUA</a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <aside class="note" id="nota-codigos">
+      <div class="note-mark" aria-hidden="true">i</div>
+      <p><strong>Sobre los códigos:</strong> las fotos y enlaces muestran la versión 88 del catálogo que compartiste. Los códigos alternativos de serie 68 se contrastaron con el catálogo SHUA. En el PDF, algunos códigos no coinciden con el catálogo actual: por ejemplo, aparece SH-G6823 para curl femoral/extensión, mientras que el catálogo lista SH-G6812 para curl y SH-G6810 para extensión. En sala, confirma el nombre y el diagrama de la máquina antes de ajustar el peso. *El viernes, alterna A y B cada semana según indica el plan.</p>
+    </aside>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap">
+      Imágenes y nombres de producto: <a href="https://shuafitness.com/es/product-category/fuerza/88-selectorizado/" target="_blank" rel="noopener">catálogo SHUA 88 Selectorizado</a> y <a href="https://shuafitness.com/es/product-category/fuerza/68-selectorizado/" target="_blank" rel="noopener">catálogo SHUA 68 Selectorizado</a>.
+      Cardio según el PDF: 60 minutos de bicicleta estática cada día.
+    </div>
+  </footer>
+</body>
+</html>
