@@ -4,8 +4,8 @@ App web instalable (PWA) para seguir el **Plan de Entrenamiento Semanal en Máqu
 
 ## Qué incluye
 
-- **Primer uso:** pide una sola vez el peso objetivo (82 kg por defecto) y el peso de partida (96 kg). Después se pueden editar en **Ajustes**.
-- **Hoy:** sesión que toca según el día y la semana del plan, progreso del día, bici de 60 min, resumen semanal y peso corporal.
+- **Primer uso:** pide una sola vez nombre, sexo, edad, altura, peso de partida (96 kg por defecto) y peso objetivo (82 kg por defecto). Después se pueden editar en **Ajustes**.
+- **Hoy:** saludo con tu nombre, sesión que toca según el día y la semana del plan, tira semanal de lunes a domingo que reconoce también las sesiones extra, registro de cardio con modalidad, minutos y **kcal anotadas a mano** (bici, elíptica o cinta; también sábado y domingo), resumen de peso hacia la meta y **calorías del día** (fuerza estimada + cardio manual). Un día de cardio cuenta para el objetivo semanal si llegas a los minutos de su modalidad; si haces más, el exceso se refleja en el total.
 - **Entrenar:**
   - Rutinas **A** (lunes y viernes) y **B** (miércoles), con alternancia A–B–A / B–A–B por semana.
   - Cada ejercicio indica la máquina y permite **elegir la línea 88 o 68 usada en esa sesión**.
@@ -14,8 +14,10 @@ App web instalable (PWA) para seguir el **Plan de Entrenamiento Semanal en Máqu
   - Referencia de la última vez en esa máquina y aviso de subir placa al completar las repeticiones máximas.
   - Semanas 1–2: 2 series · Semana 3 en adelante: 3 series.
   - Temporizador de descanso de 60 / 90 s con aviso sonoro y vibración.
-- **Progreso:** peso corporal con gráfica y meta editable, % del camino, adherencia semanal de fuerza y bici, historial por ejercicio y por sesión.
-- **Ajustes:** peso objetivo, semana del plan, instalación, exportar/importar copia de seguridad y borrar datos.
+- **Progreso:** peso corporal con gráfica y meta editable, % del camino, **calorías semanales** (total, desglose fuerza/cardio y kcal estimadas por sesión en el historial), adherencia semanal de fuerza y cardio (cuenta cualquier sesión de fuerza completada y los días de cardio que alcanzan su objetivo, con desglose de modalidades, minutos y extras de fin de semana), historial por ejercicio y por sesión.
+- **Ajustes:** perfil (nombre, sexo, edad y altura), peso objetivo, objetivos de cardio por modalidad (bici 60, elíptica 45 y cinta 45 min por defecto, editables), semana del plan, instalación, exportar/importar copia de seguridad y borrar datos.
+- **Cardio:** cada día se registra una modalidad (bici, elíptica o cinta) con sus minutos reales y las kcal quemadas (obligatorias, anotadas a mano); los objetivos se cambian en Ajustes y los datos antiguos de bici se migran solos a Bici 60 min.
+- **Calorías de fuerza:** se estiman automáticamente con el perfil y las series completadas: BMR (Mifflin-St Jeor) × MET 4,0 × 3 min por serie. Es una aproximación; sin perfil completo se usa una referencia neutra basada solo en el peso. Las kcal de cardio no se estiman: las introduces tú.
 - **Datos:** se guardan solo en la tablet (`localStorage`). Usa «Exportar copia» periódicamente.
 
 ## Archivos
@@ -47,6 +49,6 @@ La instalación como app y el modo sin conexión necesitan **HTTPS** (o `localho
 
 ## Notas
 
-- Si modificas archivos de la app, cambia `CACHE_NAME` en `sw.js` (por ejemplo a `cuaderno-shua-v2`) para que la tablet descargue la versión nueva.
+- Si modificas archivos de la app, cambia `CACHE_NAME` en `sw.js` (por ejemplo a `cuaderno-shua-v7`) para que la tablet descargue la versión nueva.
 - Las fotos de máquinas son de `shuafitness.com` y se guardan localmente. Los enlaces «Ver ficha oficial en SHUA» son solo un extra: la identificación de la máquina no depende de que la web funcione.
 - Códigos de línea 68 tomados del catálogo SHUA: SH-G6809, SH-G6801, SH-G6806, SH-G6812, SH-G6816, SH-G6803, SH-G6804, SH-G6810, SH-G6807 y SH-G6808.

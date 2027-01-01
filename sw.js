@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cuaderno-shua-v1';
+const CACHE_NAME = 'cuaderno-shua-v6';
 
 const ASSETS = [
   './',

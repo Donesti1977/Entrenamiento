@@ -153,6 +153,27 @@
   const DAY_NAMES = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   const TABS = ['hoy', 'entrenar', 'progreso', 'ajustes'];
 
+  const CARDIO_TYPES = {
+    bici: { label: 'Bici', name: 'bici estática', title: 'Bici estática', icon: 'bike', defaultMin: 60 },
+    eliptica: { label: 'Elíptica', name: 'elíptica', title: 'Elíptica', icon: 'elliptical', defaultMin: 45 },
+    cinta: { label: 'Cinta', name: 'cinta de correr', title: 'Cinta de correr', icon: 'treadmill', defaultMin: 45 }
+  };
+  const CARDIO_ORDER = ['bici', 'eliptica', 'cinta'];
+  const CARDIO_DEFAULT_TARGETS = { bici: 60, eliptica: 45, cinta: 45 };
+  const CARDIO_MIN_MINUTES = 1;
+  const CARDIO_MAX_MINUTES = 300;
+  const CARDIO_QUICK_MINUTES = [30, 45, 60, 75, 90];
+
+  const KCAL_MIN = 1;
+  const KCAL_MAX = 3000;
+  const STRENGTH_MET = 4.0;
+  const STRENGTH_MIN_PER_SET = 3;
+  const SEX_OPTIONS = [
+    { value: 'm', label: 'Hombre' },
+    { value: 'f', label: 'Mujer' }
+  ];
+  const PROFILE_LIMITS = { nameMax: 40, ageMin: 10, ageMax: 120, heightMin: 100, heightMax: 250 };
+
   const view = document.getElementById('view');
   const modalRoot = document.getElementById('modalRoot');
   const toastEl = document.getElementById('toast');
@@ -208,6 +229,11 @@
     if (!Number.isFinite(num)) return '—';
     return new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(num);
   }
+  function formatKcal(n) {
+    const num = Number(n);
+    if (!Number.isFinite(num)) return '0';
+    return new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0 }).format(Math.round(num));
+  }
   function formatInputNumber(n) {
     const num = Number(n);
     if (!Number.isFinite(num)) return '';
@@ -231,20 +257,40 @@
   function ic(name, extraClass = '') {
     return `<svg class="icon${extraClass ? ' ' + extraClass : ''}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
   }
+  function sexOptionsHtml(selected) {
+    return SEX_OPTIONS.map((o) => `<option value="${o.value}"${selected === o.value ? ' selected' : ''}>${o.label}</option>`).join('');
+  }
 
   /* ---------- Estado y almacenamiento ---------- */
 
+  function normalizeCardioTargets(raw) {
+    const out = { ...CARDIO_DEFAULT_TARGETS };
+    if (!raw || typeof raw !== 'object') return out;
+    for (const type of CARDIO_ORDER) {
+      const value = parseNum(raw[type]);
+      if (value === null || !Number.isFinite(value)) continue;
+      const rounded = Math.round(value);
+      if (rounded >= CARDIO_MIN_MINUTES && rounded <= CARDIO_MAX_MINUTES) out[type] = rounded;
+    }
+    return out;
+  }
+
   function defaultState() {
     return {
-      version: 1,
+      version: 3,
       settings: {
         onboarded: false,
+        name: '',
+        sex: '',
+        age: null,
+        heightCm: null,
         startWeight: 96,
         goalWeight: 82,
-        planStartMonday: toISO(mondayOf(new Date()))
+        planStartMonday: toISO(mondayOf(new Date())),
+        cardioTargets: { ...CARDIO_DEFAULT_TARGETS }
       },
       sessions: {},
-      bike: {},
+      cardio: {},
       weights: []
     };
   }
@@ -255,13 +301,24 @@
     const st = data.settings && typeof data.settings === 'object' ? data.settings : {};
     const start = parseNum(st.startWeight);
     const goal = parseNum(st.goalWeight);
+    const rawAge = parseNum(st.age);
+    const rawHeight = parseNum(st.heightCm);
+    const age = rawAge !== null && Number.isFinite(rawAge) && rawAge >= PROFILE_LIMITS.ageMin && rawAge <= PROFILE_LIMITS.ageMax
+      ? Math.round(rawAge) : null;
+    const heightCm = rawHeight !== null && Number.isFinite(rawHeight) && rawHeight >= PROFILE_LIMITS.heightMin && rawHeight <= PROFILE_LIMITS.heightMax
+      ? Math.round(rawHeight) : null;
     const settings = {
       onboarded: !!st.onboarded,
+      name: typeof st.name === 'string' ? st.name.trim().slice(0, PROFILE_LIMITS.nameMax) : '',
+      sex: st.sex === 'm' || st.sex === 'f' ? st.sex : '',
+      age,
+      heightCm,
       startWeight: start !== null ? start : 96,
       goalWeight: goal !== null ? goal : 82,
-      planStartMonday: /^\d{4}-\d{2}-\d{2}$/.test(String(st.planStartMonday || '')) ? st.planStartMonday : base.settings.planStartMonday
+      planStartMonday: /^\d{4}-\d{2}-\d{2}$/.test(String(st.planStartMonday || '')) ? st.planStartMonday : base.settings.planStartMonday,
+      cardioTargets: normalizeCardioTargets(st.cardioTargets)
     };
-    const out = { version: 1, settings, sessions: {}, bike: {}, weights: [] };
+    const out = { version: 3, settings, sessions: {}, cardio: {}, weights: [] };
 
     if (data.sessions && typeof data.sessions === 'object' && !Array.isArray(data.sessions)) {
       for (const [date, rec] of Object.entries(data.sessions)) {
@@ -284,9 +341,31 @@
         out.sessions[date] = cleanRec;
       }
     }
-    if (data.bike && typeof data.bike === 'object') {
+    const addCardio = (date, value) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || out.cardio[date]) return;
+      if (value === true) {
+        out.cardio[date] = { type: 'bici', minutes: CARDIO_TYPES.bici.defaultMin, kcal: null };
+        return;
+      }
+      if (!value || typeof value !== 'object') return;
+      if (!CARDIO_TYPES[value.type]) return;
+      const rawMinutes = parseNum(value.minutes);
+      if (rawMinutes === null || rawMinutes < CARDIO_MIN_MINUTES) return;
+      const rawKcal = parseNum(value.kcal);
+      const kcal = rawKcal !== null && Number.isFinite(rawKcal) && rawKcal >= KCAL_MIN
+        ? clamp(Math.round(rawKcal), KCAL_MIN, KCAL_MAX) : null;
+      out.cardio[date] = {
+        type: value.type,
+        minutes: clamp(Math.round(rawMinutes), CARDIO_MIN_MINUTES, CARDIO_MAX_MINUTES),
+        kcal
+      };
+    };
+    if (data.cardio && typeof data.cardio === 'object' && !Array.isArray(data.cardio)) {
+      for (const [date, value] of Object.entries(data.cardio)) addCardio(date, value);
+    }
+    if (data.bike && typeof data.bike === 'object' && !Array.isArray(data.bike)) {
       for (const [date, value] of Object.entries(data.bike)) {
-        if (value && /^\d{4}-\d{2}-\d{2}$/.test(date)) out.bike[date] = true;
+        if (value) addCardio(date, value);
       }
     }
     if (Array.isArray(data.weights)) {
@@ -319,6 +398,107 @@
     } catch (err) {
       showToast('No se pudo guardar en esta tablet. Revisa el espacio o el modo privado.', 'error');
     }
+  }
+
+  /* ---------- Cardio ---------- */
+
+  function cardioEntry(iso) {
+    const entry = state.cardio[iso];
+    if (!entry || !CARDIO_TYPES[entry.type]) return null;
+    return entry;
+  }
+
+  function cardioTarget(type) {
+    const target = state.settings.cardioTargets?.[type];
+    if (Number.isInteger(target) && target >= CARDIO_MIN_MINUTES && target <= CARDIO_MAX_MINUTES) return target;
+    return CARDIO_TYPES[type]?.defaultMin || 45;
+  }
+
+  function cardioInfo(iso) {
+    const entry = cardioEntry(iso);
+    if (!entry) return null;
+    const def = CARDIO_TYPES[entry.type];
+    const target = cardioTarget(entry.type);
+    const delta = entry.minutes - target;
+    return { ...entry, def, target, delta, met: delta >= 0 };
+  }
+
+  function lastCardioMinutes(type) {
+    let latest = null;
+    for (const [date, entry] of Object.entries(state.cardio)) {
+      if (!entry || entry.type !== type || !CARDIO_TYPES[entry.type]) continue;
+      if (!latest || date > latest.date) latest = { date, minutes: entry.minutes };
+    }
+    return latest ? latest.minutes : CARDIO_TYPES[type].defaultMin;
+  }
+
+  /* ---------- Calorías ---------- */
+
+  function profileIsComplete() {
+    const s = state.settings;
+    return (s.sex === 'm' || s.sex === 'f') &&
+      Number.isInteger(s.age) && s.age >= PROFILE_LIMITS.ageMin && s.age <= PROFILE_LIMITS.ageMax &&
+      Number.isInteger(s.heightCm) && s.heightCm >= PROFILE_LIMITS.heightMin && s.heightCm <= PROFILE_LIMITS.heightMax;
+  }
+
+  function kcalWeight() {
+    const entry = latestWeightEntry();
+    const w = entry ? Number(entry.kg) : Number(state.settings.startWeight);
+    return Number.isFinite(w) && w > 0 ? w : null;
+  }
+
+  // Gasto por minuto de fuerza (kcal/min): MET × (BMR / 1440).
+  // BMR con Mifflin-St Jeor si el perfil está completo; si no, referencia neutra (170 cm, 30 años, media).
+  function strengthKcalPerMinute() {
+    const weight = kcalWeight();
+    if (weight === null) return 0;
+    const s = state.settings;
+    let bmr;
+    if (profileIsComplete()) {
+      bmr = 10 * weight + 6.25 * s.heightCm - 5 * s.age + (s.sex === 'm' ? 5 : -161);
+    } else {
+      bmr = 10 * weight + 6.25 * 170 - 5 * 30 - 78;
+    }
+    return STRENGTH_MET * Math.max(bmr, 800) / 1440;
+  }
+
+  function completedSetCount(rec) {
+    let count = 0;
+    for (const entry of Object.values(rec?.exercises || {})) {
+      for (const s of entry?.sets || []) {
+        if (s && s.done === true) count++;
+      }
+    }
+    return count;
+  }
+
+  function strengthSessionKcal(rec) {
+    const sets = completedSetCount(rec);
+    if (!sets) return 0;
+    return Math.round(strengthKcalPerMinute() * sets * STRENGTH_MIN_PER_SET);
+  }
+
+  function cardioKcal(iso) {
+    const entry = cardioEntry(iso);
+    return entry && Number.isFinite(entry.kcal) && entry.kcal > 0 ? Math.round(entry.kcal) : 0;
+  }
+
+  function dayKcal(iso) {
+    const strength = strengthSessionKcal(state.sessions[iso]);
+    const cardio = cardioKcal(iso);
+    return { strength, cardio, total: strength + cardio };
+  }
+
+  function weekKcal() {
+    const monday = mondayOf(todayDate());
+    let strength = 0;
+    let cardio = 0;
+    for (let i = 0; i < 7; i++) {
+      const day = dayKcal(toISO(addDays(monday, i)));
+      strength += day.strength;
+      cardio += day.cardio;
+    }
+    return { strength, cardio, total: strength + cardio };
   }
 
   /* ---------- Semana, día y gimnasio ---------- */
@@ -726,8 +906,35 @@
             </div>
           </div>
           <h1 id="onboardingTitle">Empecemos por tu objetivo</h1>
-          <p class="onboarding-intro">Dinos tu peso objetivo. Solo lo pedimos esta primera vez; después podrás cambiarlo cuando quieras en Ajustes.</p>
+          <p class="onboarding-intro">Cuéntanos un poco sobre ti para estimar las calorías de tus entrenamientos. Solo lo pedimos esta primera vez; después podrás cambiarlo en Ajustes.</p>
           <form data-form="onboarding" novalidate>
+            <div class="field onboarding-name">
+              <label for="profileName">Nombre</label>
+              <input id="profileName" name="name" type="text" autocomplete="given-name" maxlength="${PROFILE_LIMITS.nameMax}" value="${esc(state.settings.name || '')}" required>
+            </div>
+            <div class="form-row">
+              <div class="field">
+                <label for="profileSex">Sexo</label>
+                <select id="profileSex" name="sex" required>
+                  <option value="">Elige…</option>
+                  ${sexOptionsHtml(state.settings.sex)}
+                </select>
+              </div>
+              <div class="field">
+                <label for="profileAge">Edad (años)</label>
+                <input id="profileAge" name="age" type="number" inputmode="numeric" min="${PROFILE_LIMITS.ageMin}" max="${PROFILE_LIMITS.ageMax}" step="1" value="${state.settings.age ?? ''}" required>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="field">
+                <label for="profileHeight">Altura (cm)</label>
+                <input id="profileHeight" name="height" type="number" inputmode="numeric" min="${PROFILE_LIMITS.heightMin}" max="${PROFILE_LIMITS.heightMax}" step="1" value="${state.settings.heightCm ?? ''}" required>
+              </div>
+              <div class="field">
+                <label for="startWeight">Peso de partida (kg)</label>
+                <input id="startWeight" name="startWeight" type="text" inputmode="decimal" autocomplete="off" value="${esc(String(state.settings.startWeight || 96))}" required>
+              </div>
+            </div>
             <div class="field goal-field">
               <label for="goalWeight">Peso objetivo (kg)</label>
               <div class="goal-input-wrap">
@@ -735,14 +942,10 @@
                 <span>kg</span>
               </div>
             </div>
-            <div class="field">
-              <label for="startWeight">Peso de partida (kg)</label>
-              <input id="startWeight" name="startWeight" type="text" inputmode="decimal" autocomplete="off" value="${esc(String(state.settings.startWeight || 96))}" required>
-            </div>
             <div class="onboarding-plan">
               <span>${ic('dumbbell')} Rutinas A y B en máquinas SHUA (líneas 88 y 68)</span>
-              <span>${ic('bike')} 60 min de bici estática de lunes a viernes</span>
-              <span>${ic('target')} Registro serie por serie y seguimiento de peso</span>
+              <span>${ic('bike')} Cardio de lunes a viernes: bici, elíptica o cinta</span>
+              <span>${ic('flame')} Calorías de fuerza estimadas y cardio anotado a mano</span>
             </div>
             <p class="form-error" id="goalError" hidden></p>
             <button class="btn btn-primary" type="submit">Guardar objetivo y empezar</button>
@@ -774,8 +977,10 @@
     if (modalRoot.querySelector('.onboarding-backdrop')) modalRoot.innerHTML = '';
     updateChrome();
     const tab = currentTab();
-    if (tab === 'hoy') view.innerHTML = renderHoy();
-    else if (tab === 'entrenar') view.innerHTML = renderEntrenar();
+    if (tab === 'hoy') {
+      view.innerHTML = renderHoy();
+      scrollWeekStripToToday();
+    } else if (tab === 'entrenar') view.innerHTML = renderEntrenar();
     else if (tab === 'progreso') view.innerHTML = renderProgreso();
     else view.innerHTML = renderAjustes();
     renderRestDock();
@@ -783,12 +988,24 @@
 
   /* ---------- Vista Hoy ---------- */
 
+  function kcalHeroChip(iso) {
+    const k = dayKcal(iso);
+    return `<span class="hero-chip hero-kcal-chip">${ic('flame')} ≈ ${formatKcal(k.total)} kcal hoy</span>`;
+  }
+
   function renderHoy() {
     const today = todayDate();
     const iso = toISO(today);
     const dateLabel = capitalize(formatDateLong(iso));
+    const greeting = state.settings.name ? `Hola, ${state.settings.name}` : 'Hoy';
     const sched = scheduledType(today);
     const week = currentPlanWeek();
+    const cardio = cardioInfo(iso);
+    const cardioHeroChip = (extra = false) => {
+      if (!cardio) return '';
+      const status = cardio.met ? (extra ? 'extra completada' : 'completada') : 'parcial';
+      return `<span class="hero-chip">${ic(cardio.met ? 'check' : cardio.def.icon)} ${cardio.def.label} ${cardio.minutes}′ ${status}</span>`;
+    };
     let hero = '';
 
     if (sched === 'A' || sched === 'B') {
@@ -803,13 +1020,16 @@
         <section class="hero-card" aria-labelledby="heroTitle">
           <div class="hero-grid">
             <div class="hero-main">
-              <p class="hero-eyebrow">Hoy · ${esc(dateLabel)}</p>
+              <p class="hero-eyebrow">${esc(greeting)} · ${esc(dateLabel)}</p>
               <h1 id="heroTitle">Rutina ${routine}</h1>
               <p class="hero-desc">${esc(ROUTINES[routine].intro)}</p>
               <div class="hero-meta">
                 <span class="hero-chip">${ic('dumbbell')} 5 ejercicios</span>
                 <span class="hero-chip">${ic('target')} Semana ${week} · ${week <= 2 ? '2 series' : '3 series'}</span>
-                <span class="hero-chip">${ic('bike')} + 60 min bici</span>
+                ${cardio
+                  ? cardioHeroChip(false)
+                  : `<span class="hero-chip">${ic('bike')} + cardio: bici ${cardioTarget('bici')}′</span>`}
+                ${kcalHeroChip(iso)}
               </div>
             </div>
             <div class="hero-actions">
@@ -820,18 +1040,33 @@
           </div>
         </section>`;
     } else if (sched === 'cardio') {
-      const bikeDone = !!state.bike[iso];
+      const rec = state.sessions[iso];
+      const extraStrength = !!(rec && sessionHasData(rec));
+      const targetBici = cardioTarget('bici');
+      const title = cardio ? `${cardio.def.label} + movilidad` : 'Bici + movilidad';
+      const desc = cardio
+        ? (cardio.met
+            ? `Sesión aeróbica completada: ${cardio.minutes} min de ${cardio.def.name} (objetivo ${cardio.target} min${cardio.delta > 0 ? `, +${cardio.delta} min` : ''}) y movilidad articular suave al terminar.`
+            : `Has registrado ${cardio.minutes} min de ${cardio.def.name}; te faltan ${Math.abs(cardio.delta)} min para el objetivo de ${cardio.target} min.`)
+        : `Sesión aeróbica de ${targetBici} min de bicicleta estática (u otra modalidad con su objetivo) a ritmo conversacional y movilidad articular suave al terminar.`;
+      const cardioChips = cardio
+        ? `<span class="hero-chip">${ic(cardio.def.icon)} ${cardio.def.label} ${cardio.minutes} min</span>
+           <span class="hero-chip">${ic(cardio.met ? 'check' : 'clock')} ${cardio.met ? 'Objetivo completado' : `Faltan ${Math.abs(cardio.delta)} min`}</span>`
+        : `<span class="hero-chip">${ic('bike')} Bici ${targetBici} min</span>
+           <span class="hero-chip">${ic('clock')} Pendiente hoy</span>`;
       hero = `
         <section class="hero-card is-cardio" aria-labelledby="heroTitle">
           <div class="hero-grid">
             <div class="hero-main">
-              <p class="hero-eyebrow">Hoy · ${esc(dateLabel)}</p>
-              <h1 id="heroTitle">Bici + movilidad</h1>
-              <p class="hero-desc">Sesión aeróbica de 60 min a ritmo conversacional y movilidad articular suave al terminar.</p>
+              <p class="hero-eyebrow">${esc(greeting)} · ${esc(dateLabel)}</p>
+              <h1 id="heroTitle">${title}</h1>
+              <p class="hero-desc">${esc(desc)}</p>
               <div class="hero-meta">
-                <span class="hero-chip">${ic('bike')} 60 min de bicicleta estática</span>
-                <span class="hero-chip">${ic(bikeDone ? 'check' : 'clock')} ${bikeDone ? 'Bici completada' : 'Pendiente hoy'}</span>
-                <span class="hero-chip">${ic('dumbbell')} Sin fuerza programada</span>
+                ${cardioChips}
+                ${extraStrength
+                  ? `<span class="hero-chip">${ic('dumbbell')} Fuerza extra registrada</span>`
+                  : `<span class="hero-chip">${ic('dumbbell')} Sin fuerza programada</span>`}
+                ${kcalHeroChip(iso)}
               </div>
             </div>
             <div class="hero-actions">
@@ -840,39 +1075,121 @@
           </div>
         </section>`;
     } else {
-      hero = `
-        <section class="hero-card is-rest" aria-labelledby="heroTitle">
-          <div class="hero-grid">
-            <div class="hero-main">
-              <p class="hero-eyebrow">Hoy · ${esc(dateLabel)}</p>
-              <h1 id="heroTitle">Descanso</h1>
-              <p class="hero-desc">Hoy no hay fuerza ni bici en el plan. Recupera y vuelve con ganas a la próxima sesión.</p>
-              <div class="hero-meta">
-                <span class="hero-chip">${ic('moon')} Fin de semana</span>
-                <span class="hero-chip">${ic('dumbbell')} Plan de lunes a viernes</span>
+      const rec = state.sessions[iso];
+      const hasData = !!(rec && sessionHasData(rec));
+      if (hasData) {
+        const routine = rec.routine;
+        const stats = plannedStatsForSession(rec, iso);
+        const pct = stats.total ? Math.round((stats.done / stats.total) * 100) : 0;
+        const complete = sessionIsComplete(rec, iso);
+        const cta = complete ? 'Revisar entrenamiento' : stats.done > 0 ? 'Continuar entrenamiento' : 'Empezar entrenamiento';
+        hero = `
+          <section class="hero-card" aria-labelledby="heroTitle">
+            <div class="hero-grid">
+              <div class="hero-main">
+                <p class="hero-eyebrow">${esc(greeting)} · ${esc(dateLabel)}</p>
+                <h1 id="heroTitle">Sesión extra</h1>
+                <p class="hero-desc">Rutina ${routine} · ${esc(ROUTINES[routine].intro)}. Registrada fuera del plan de hoy.</p>
+                <div class="hero-meta">
+                  <span class="hero-chip">${ic('dumbbell')} 5 ejercicios</span>
+                  <span class="hero-chip">${ic('target')} Semana ${week} · ${week <= 2 ? '2 series' : '3 series'}</span>
+                  ${cardio
+                    ? cardioHeroChip(true)
+                    : `<span class="hero-chip">${ic('info')} Fuera del plan de hoy</span>`}
+                  ${kcalHeroChip(iso)}
+                </div>
+              </div>
+              <div class="hero-actions">
+                <div class="hero-progress-label"><span>${stats.done} de ${stats.total} series</span><span>${pct}%</span></div>
+                <div class="hero-progress-track" role="progressbar" aria-label="Progreso de la sesión extra de hoy" aria-valuemin="0" aria-valuemax="${stats.total}" aria-valuenow="${stats.done}"><div class="hero-progress-fill" style="width:${pct}%"></div></div>
+                <a class="btn btn-light" href="#entrenar">${ic(complete ? 'check' : 'dumbbell')} ${cta}</a>
               </div>
             </div>
-          </div>
-        </section>`;
+          </section>`;
+      } else {
+        let restDesc;
+        let restChip;
+        if (cardio) {
+          if (cardio.met) {
+            restDesc = `Hoy tocaba descanso, pero ya has sumado ${cardio.minutes} min de ${cardio.def.name}. Recupera y vuelve con ganas a la próxima sesión.`;
+            restChip = `<span class="hero-chip">${ic('check')} ${cardio.def.label} ${cardio.minutes}′ extra completada</span>`;
+          } else {
+            restDesc = `Hoy tocaba descanso y has registrado ${cardio.minutes} min de ${cardio.def.name}; te faltan ${Math.abs(cardio.delta)} min para el objetivo de ${cardio.target} min.`;
+            restChip = `<span class="hero-chip">${ic(cardio.def.icon)} ${cardio.def.label} ${cardio.minutes}′ extra parcial</span>`;
+          }
+        } else {
+          restDesc = 'Hoy no hay fuerza ni cardio en el plan. Recupera y vuelve con ganas a la próxima sesión.';
+          restChip = `<span class="hero-chip">${ic('dumbbell')} Plan de lunes a viernes</span>`;
+        }
+        hero = `
+          <section class="hero-card is-rest" aria-labelledby="heroTitle">
+            <div class="hero-grid">
+              <div class="hero-main">
+                <p class="hero-eyebrow">${esc(greeting)} · ${esc(dateLabel)}</p>
+                <h1 id="heroTitle">Descanso</h1>
+                <p class="hero-desc">${esc(restDesc)}</p>
+                <div class="hero-meta">
+                  <span class="hero-chip">${ic('moon')} Fin de semana</span>
+                  ${restChip}
+                  ${kcalHeroChip(iso)}
+                </div>
+              </div>
+            </div>
+          </section>`;
+      }
     }
 
-    const isWeekday = today.getDay() >= 1 && today.getDay() <= 5;
-    let bikeCard = '';
-    if (isWeekday) {
-      const bikeDone = !!state.bike[iso];
-      const title = sched === 'cardio' ? 'Bici estática + movilidad' : 'Bici estática · 60 min';
-      const desc = sched === 'cardio'
-        ? 'Ritmo constante y conversacional; movilidad articular suave al terminar.'
-        : 'Después de la fuerza: 60 min a ritmo constante o moderado.';
-      bikeCard = `
-        <button type="button" class="check-card ${bikeDone ? 'is-done' : ''}" data-action="toggle-bike" data-date="${iso}" aria-pressed="${bikeDone}">
-          <span class="check-circle" aria-hidden="true">${ic('check')}</span>
-          <span>
-            <h3>${title}</h3>
-            <p>${desc}${bikeDone ? ' · Completada hoy' : ''}</p>
-          </span>
+    const cardioDesc = sched === 'cardio'
+      ? `Toca la modalidad que hagas y anota los minutos. El plan marca bici (${cardioTarget('bici')} min); también puedes elegir elíptica o cinta.`
+      : sched === 'rest'
+        ? 'Sesión extra opcional: elige modalidad y anota los minutos que hagas.'
+        : 'Después de la fuerza, si haces cardio elige modalidad y anota los minutos.';
+    const cardioStatusTag = cardio
+      ? (cardio.met
+          ? `<span class="tag">${ic('check')} Objetivo</span>`
+          : `<span class="tag tag-outline">${ic('clock')} Parcial</span>`)
+      : (sched === 'cardio'
+          ? `<span class="tag tag-outline">${ic('clock')} Pendiente</span>`
+          : `<span class="tag tag-outline">${ic('info')} Opcional</span>`);
+    const cardioTypeButtons = CARDIO_ORDER.map((type) => {
+      const def = CARDIO_TYPES[type];
+      const active = !!(cardio && cardio.type === type);
+      return `
+        <button type="button" class="cardio-type ${active ? 'is-active' : ''}" data-action="open-cardio" data-date="${iso}" data-type="${type}" aria-pressed="${active ? 'true' : 'false'}">
+          ${ic(def.icon)}
+          <span class="cardio-type-label">${def.label}</span>
+          <span class="cardio-type-target">Objetivo ${cardioTarget(type)}′</span>
         </button>`;
-    }
+    }).join('');
+    const cardioRecord = cardio ? `
+      <div class="cardio-record ${cardio.met ? 'is-met' : ''}">
+        <div class="cardio-record-top">
+          <span class="cardio-record-icon" aria-hidden="true">${ic(cardio.def.icon)}</span>
+          <div class="cardio-record-copy">
+            <strong>${cardio.def.title} · ${cardio.minutes} min · ${formatKcal(cardio.kcal || 0)} kcal</strong>
+            <span>${cardio.met
+              ? `Objetivo ${cardio.target}′ cumplido${cardio.delta > 0 ? ` · +${cardio.delta}′ extra` : ''}`
+              : `Faltan ${Math.abs(cardio.delta)}′ para el objetivo de ${cardio.target}′`}</span>
+          </div>
+        </div>
+        <div class="cardio-record-actions">
+          <button type="button" class="btn btn-outline btn-sm" data-action="open-cardio" data-date="${iso}" data-type="${cardio.type}">${ic('edit')} Editar</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="clear-cardio" data-date="${iso}">${ic('trash')} Quitar</button>
+        </div>
+      </div>` : '';
+    const cardioCard = `
+      <section class="card cardio-card" aria-labelledby="cardioTitle">
+        <div class="cardio-head">
+          <div class="cardio-head-main">
+            <p class="eyebrow">Registro de hoy</p>
+            <h2 class="card-title" id="cardioTitle">Cardio de hoy</h2>
+            <p class="cardio-desc">${esc(cardioDesc)}</p>
+          </div>
+          ${cardioStatusTag}
+        </div>
+        <div class="cardio-types" role="group" aria-label="Elegir modalidad de cardio">${cardioTypeButtons}</div>
+        ${cardioRecord}
+      </section>`;
 
     const wp = weightProgressInfo();
     const weightPct = Math.round(wp.pct);
@@ -887,7 +1204,7 @@
           ${renderWeekStrip()}
         </div>
         <aside class="today-side" aria-label="Registro de hoy">
-          ${bikeCard}
+          ${cardioCard}
           <section class="card weight-mini" aria-labelledby="miniWeightTitle">
             <div class="card-head">
               <div>
@@ -909,43 +1226,61 @@
       </div>`;
   }
 
+  function extraStrengthLine(rec, iso) {
+    if (!rec || !sessionHasData(rec)) return '';
+    if (sessionIsComplete(rec, iso)) {
+      return `<span class="day-line done">${ic('check')} Rutina ${rec.routine}</span>`;
+    }
+    const stats = plannedStatsForSession(rec, iso);
+    return `<span class="day-line partial">${ic('dumbbell')} R${rec.routine} ${stats.done}/${stats.total}</span>`;
+  }
+
+  function cardioStripLine(cardio, isPast) {
+    if (cardio) {
+      return cardio.met
+        ? `<span class="day-line done">${ic('check')} ${cardio.def.label} ${cardio.minutes}′</span>`
+        : `<span class="day-line partial">${ic(cardio.def.icon)} ${cardio.def.label} ${cardio.minutes}′</span>`;
+    }
+    return `<span class="day-line ${isPast ? 'missed' : 'pending'}"><span class="mini-dot"></span> Bici ${cardioTarget('bici')}′</span>`;
+  }
+
   function renderWeekStrip() {
     const monday = mondayOf(todayDate());
     const today = todayISO();
     const tiles = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 7; i++) {
       const d = addDays(monday, i);
       const iso = toISO(d);
       const sched = scheduledType(d);
       const isToday = iso === today;
       const isPast = iso < today;
       const rec = state.sessions[iso];
+      const hasData = !!(rec && sessionHasData(rec));
+      const cardio = cardioInfo(iso);
       const stage = stageForDate(iso);
       let title = 'Descanso';
       let lines = '';
       if (sched === 'A' || sched === 'B') {
         title = `Rutina ${sched}`;
-        const hasData = rec && sessionHasData(rec);
         const stats = hasData ? plannedStatsForSession(rec, iso) : { done: 0, total: routineTotalSets(sched, stage) };
         let strengthLine;
-        if (stats.done >= stats.total && stats.total > 0) {
+        if (sessionIsComplete(rec, iso)) {
           strengthLine = `<span class="day-line done">${ic('check')} Fuerza</span>`;
         } else if (stats.done > 0) {
           strengthLine = `<span class="day-line partial">${ic('dumbbell')} ${stats.done}/${stats.total}</span>`;
         } else {
           strengthLine = `<span class="day-line ${isPast ? 'missed' : 'pending'}"><span class="mini-dot"></span> Fuerza</span>`;
         }
-        const bikeDone = !!state.bike[iso];
-        const bikeLine = bikeDone
-          ? `<span class="day-line done">${ic('check')} Bici</span>`
-          : `<span class="day-line ${isPast ? 'missed' : 'pending'}"><span class="mini-dot"></span> Bici</span>`;
-        lines = strengthLine + bikeLine;
+        lines = strengthLine + cardioStripLine(cardio, isPast);
       } else if (sched === 'cardio') {
-        title = 'Bici + movilidad';
-        const bikeDone = !!state.bike[iso];
-        lines = bikeDone
-          ? `<span class="day-line done">${ic('check')} Bici 60′</span>`
-          : `<span class="day-line ${isPast ? 'missed' : 'pending'}"><span class="mini-dot"></span> Bici 60′</span>`;
+        title = cardio ? `${cardio.def.label} + movilidad` : 'Bici + movilidad';
+        lines = cardioStripLine(cardio, isPast) + extraStrengthLine(rec, iso);
+      } else if (hasData) {
+        title = 'Sesión extra';
+        lines = extraStrengthLine(rec, iso);
+        if (cardio) lines += cardioStripLine(cardio, isPast);
+      } else if (cardio) {
+        lines = cardioStripLine(cardio, isPast);
       } else {
         lines = `<span class="day-line pending"><span class="mini-dot"></span> Descanso</span>`;
       }
@@ -962,12 +1297,20 @@
           <div>
             <p class="eyebrow">Semana ${currentPlanWeek()} del plan</p>
             <h2 class="card-title" id="weekTitle">Tu semana</h2>
-            <p class="card-sub">Sesiones a las 09:30 · bicicleta de lunes a viernes</p>
+            <p class="card-sub">Fuerza y cardio de lunes a viernes · el finde, descanso o extra</p>
           </div>
-          <span class="tag tag-outline">${ic('bike')} 60 min/día</span>
+          <span class="tag tag-outline">${ic('bike')} Cardio</span>
         </div>
         <div class="week-days">${tiles.join('')}</div>
       </section>`;
+  }
+
+  function scrollWeekStripToToday() {
+    const strip = document.querySelector('.week-days');
+    const cur = strip && strip.querySelector('.week-day.is-today');
+    if (!strip || !cur || strip.scrollWidth <= strip.clientWidth) return;
+    const left = cur.offsetLeft - (strip.clientWidth - cur.offsetWidth) / 2;
+    strip.scrollLeft = Math.max(0, left);
   }
 
   /* ---------- Vista Entrenar ---------- */
@@ -987,7 +1330,7 @@
 
     let notice = '';
     if (sched === 'cardio') {
-      notice = `<div class="session-notice">${ic('info')} <span>Hoy toca <strong>bici estática + movilidad</strong>. Si aun así entrenas fuerza, elige la rutina que quieras registrar.</span></div>`;
+      notice = `<div class="session-notice">${ic('info')} <span>Hoy toca <strong>cardio + movilidad</strong> (bici, elíptica o cinta). Si aun así entrenas fuerza, elige la rutina que quieras registrar.</span></div>`;
     } else if (sched === 'rest') {
       notice = `<div class="session-notice">${ic('info')} <span>Hoy es día de descanso en el plan. Puedes registrar una sesión extra si lo necesitas.</span></div>`;
     } else if (routine !== sched) {
@@ -1218,15 +1561,54 @@
   function weekAdherence() {
     const monday = mondayOf(todayDate());
     let strength = 0;
-    let bike = 0;
-    for (let i = 0; i < 5; i++) {
+    let strengthExtra = 0;
+    let cardio = 0;
+    let cardioExtra = 0;
+    let cardioPartial = 0;
+    let cardioMinutes = 0;
+    let cardioOver = 0;
+    const byType = {};
+    for (const type of CARDIO_ORDER) byType[type] = { days: 0, minutes: 0 };
+    for (let i = 0; i < 7; i++) {
       const d = addDays(monday, i);
       const iso = toISO(d);
       const sched = scheduledType(d);
-      if ((sched === 'A' || sched === 'B') && sessionIsComplete(state.sessions[iso], iso)) strength++;
-      if (state.bike[iso]) bike++;
+      const isStrengthDay = sched === 'A' || sched === 'B';
+      if (sessionIsComplete(state.sessions[iso], iso)) {
+        strength++;
+        if (!isStrengthDay) strengthExtra++;
+      }
+      const c = cardioInfo(iso);
+      if (c) {
+        cardioMinutes += c.minutes;
+        byType[c.type].minutes += c.minutes;
+        if (c.met) {
+          cardio++;
+          byType[c.type].days++;
+          if (d.getDay() === 0 || d.getDay() === 6) cardioExtra++;
+          if (c.delta > 0) cardioOver += c.delta;
+        } else {
+          cardioPartial++;
+        }
+      }
     }
-    return { strength, bike, strengthTotal: 3, bikeTotal: 5 };
+    return {
+      strength, strengthTotal: 3, strengthExtra,
+      cardio, cardioTotal: 5, cardioExtra, cardioPartial, cardioMinutes, cardioOver, byType
+    };
+  }
+
+  function cardioAdherenceSub(adherence) {
+    const parts = CARDIO_ORDER
+      .filter((type) => adherence.byType[type].days > 0)
+      .map((type) => `${CARDIO_TYPES[type].label} ${adherence.byType[type].days}`);
+    const bits = [];
+    if (parts.length) bits.push(parts.join(' · '));
+    if (adherence.cardioMinutes > 0) bits.push(`${adherence.cardioMinutes} min`);
+    if (adherence.cardioOver > 0) bits.push(`+${adherence.cardioOver}′ sobre objetivo`);
+    if (adherence.cardioPartial > 0) bits.push(`${adherence.cardioPartial} ${adherence.cardioPartial === 1 ? 'parcial' : 'parciales'}`);
+    if (adherence.cardioExtra > 0) bits.push(`+${adherence.cardioExtra} finde`);
+    return bits.length ? bits.join(' · ') : 'De lunes a viernes';
   }
 
   function renderProgreso() {
@@ -1235,6 +1617,7 @@
     const entriesAsc = sortedWeights();
     const latestEntries = entriesAsc.slice().reverse().slice(0, 6);
     const adherence = weekAdherence();
+    const kcalWeek = weekKcal();
     const week = currentPlanWeek();
 
     let completedSessions = 0;
@@ -1301,16 +1684,18 @@
           </div>
           <div class="stat-value">${adherence.strength}/${adherence.strengthTotal}</div>
           <div class="stat-label">Sesiones de fuerza esta semana</div>
-          <div class="stat-sub">Lunes, miércoles y viernes</div>
+          <div class="stat-sub">${adherence.strengthExtra > 0
+            ? `Plan lun, mié y vie · +${adherence.strengthExtra} ${adherence.strengthExtra === 1 ? 'extra' : 'extras'}`
+            : 'Lunes, miércoles y viernes'}</div>
         </div>
         <div class="stat-card">
           <div class="stat-top">
             <span class="stat-icon">${ic('bike')}</span>
-            <span class="tag tag-outline">60 min/día</span>
+            <span class="tag tag-outline">Lun–Vie</span>
           </div>
-          <div class="stat-value">${adherence.bike}/${adherence.bikeTotal}</div>
-          <div class="stat-label">Días de bici completados</div>
-          <div class="stat-sub">De lunes a viernes</div>
+          <div class="stat-value">${adherence.cardio}/${adherence.cardioTotal}</div>
+          <div class="stat-label">Días de cardio completados</div>
+          <div class="stat-sub">${esc(cardioAdherenceSub(adherence))}</div>
         </div>
         <div class="stat-card">
           <div class="stat-top">
@@ -1321,7 +1706,17 @@
           <div class="stat-label">Entrenamientos completados</div>
           <div class="stat-sub">${totalSetsDone} series registradas</div>
         </div>
-      </div>`;
+        <div class="stat-card is-kcal">
+          <div class="stat-top">
+            <span class="stat-icon">${ic('flame')}</span>
+            <span class="tag tag-outline">Kcal</span>
+          </div>
+          <div class="stat-value">≈ ${formatKcal(kcalWeek.total)}</div>
+          <div class="stat-label">Calorías quemadas esta semana</div>
+          <div class="stat-sub">≈ ${formatKcal(kcalWeek.strength)} fuerza · ${formatKcal(kcalWeek.cardio)} cardio</div>
+        </div>
+      </div>
+      <p class="hint">Las kcal de fuerza son una estimación automática (≈) según tu perfil y las series completadas; las de cardio son las que anotas a mano.</p>`;
 
     const allExIds = [...ROUTINES.A.exerciseIds, ...ROUTINES.B.exerciseIds];
     const exerciseHistory = allExIds.map((exId) => {
@@ -1364,6 +1759,7 @@
       const rec = state.sessions[date];
       const stats = plannedStatsForSession(rec, date);
       const complete = sessionIsComplete(rec, date);
+      const sessionKcal = strengthSessionKcal(rec);
       const rows = (ROUTINES[rec.routine]?.exerciseIds || []).map((exId) => {
         const entry = rec.exercises?.[exId];
         const sets = performedSets(entry);
@@ -1384,7 +1780,7 @@
           <summary>
             <span class="hist-main">
               <span class="hist-name">${esc(capitalize(formatDateLong(date, true)))}</span>
-              <span class="hist-meta">Rutina ${rec.routine} · ${stats.done}/${stats.total} series</span>
+              <span class="hist-meta">Rutina ${rec.routine} · ${stats.done}/${stats.total} series · ≈ ${formatKcal(sessionKcal)} kcal</span>
             </span>
             <span class="hist-right">
               <span class="tag ${complete ? '' : 'tag-outline'}">${ic(complete ? 'check' : 'clock')} ${complete ? 'Completada' : 'Parcial'}</span>
@@ -1404,7 +1800,7 @@
       <header class="page-head">
         <p class="eyebrow">Tu evolución</p>
         <h1 class="page-title">Progreso</h1>
-        <p class="page-sub">Peso corporal, adherencia al plan e historial de cada máquina.</p>
+        <p class="page-sub">Peso corporal, calorías, adherencia al plan e historial de cada máquina.</p>
       </header>
       ${weightSection}
       ${statsSection}
@@ -1436,12 +1832,44 @@
       <header class="page-head">
         <p class="eyebrow">Configuración</p>
         <h1 class="page-title">Ajustes</h1>
-        <p class="page-sub">Objetivo, semana del plan, instalación y copia de seguridad.</p>
+        <p class="page-sub">Perfil, peso, objetivos de cardio, semana del plan, instalación y copia de seguridad.</p>
       </header>
       <div class="settings-grid">
+        <section class="card settings-card" aria-labelledby="personalTitle">
+          <h2 id="personalTitle">Perfil</h2>
+          <p>Con tu nombre, sexo, edad y altura estimamos las calorías de las sesiones de fuerza. Las de cardio las anotas tú a mano al registrar cada sesión.</p>
+          <form data-form="personal" novalidate>
+            <div class="field" style="margin-bottom:14px">
+              <label for="personalName">Nombre</label>
+              <input id="personalName" name="name" type="text" autocomplete="given-name" maxlength="${PROFILE_LIMITS.nameMax}" value="${esc(state.settings.name || '')}" required>
+            </div>
+            <div class="form-row form-row-three">
+              <div class="field">
+                <label for="personalSex">Sexo</label>
+                <select id="personalSex" name="sex" required>
+                  <option value="">Elige…</option>
+                  ${sexOptionsHtml(state.settings.sex)}
+                </select>
+              </div>
+              <div class="field">
+                <label for="personalAge">Edad (años)</label>
+                <input id="personalAge" name="age" type="number" inputmode="numeric" min="${PROFILE_LIMITS.ageMin}" max="${PROFILE_LIMITS.ageMax}" step="1" value="${state.settings.age ?? ''}" required>
+              </div>
+              <div class="field">
+                <label for="personalHeight">Altura (cm)</label>
+                <input id="personalHeight" name="height" type="number" inputmode="numeric" min="${PROFILE_LIMITS.heightMin}" max="${PROFILE_LIMITS.heightMax}" step="1" value="${state.settings.heightCm ?? ''}" required>
+              </div>
+            </div>
+            <button class="btn btn-primary" type="submit">Guardar perfil</button>
+          </form>
+          ${profileIsComplete()
+            ? '<p class="hint">Estimación de fuerza: BMR (Mifflin-St Jeor) × MET 4,0 × 3 min por serie completada. Es una aproximación.</p>'
+            : '<p class="hint">Completa tu perfil para que la estimación de fuerza se ajuste a ti. Mientras tanto usamos una referencia neutra basada solo en tu peso.</p>'}
+        </section>
+
         <section class="card settings-card" aria-labelledby="profileTitle">
           <h2 id="profileTitle">Peso y objetivo</h2>
-          <p>El peso objetivo se pidió al empezar. Puedes actualizarlo cuando quieras: el progreso y el historial se conservan.</p>
+          <p>El peso se usa también para estimar las calorías de fuerza. Puedes actualizarlo cuando quieras: el progreso y el historial se conservan.</p>
           <form data-form="profile" novalidate>
             <div class="form-row">
               <div class="field">
@@ -1473,6 +1901,29 @@
           </form>
         </section>
 
+        <section class="card settings-card" aria-labelledby="cardioSettingsTitle">
+          <h2 id="cardioSettingsTitle">Objetivos de cardio</h2>
+          <p>Minutos mínimos para que un día cuente como completado en cada modalidad. Si haces menos, el registro se guarda como parcial y no suma al objetivo semanal.</p>
+          <form data-form="cardio-targets" novalidate>
+            <div class="form-row form-row-three">
+              <div class="field">
+                <label for="targetBici">Bici (min)</label>
+                <input id="targetBici" name="bici" type="number" inputmode="numeric" min="${CARDIO_MIN_MINUTES}" max="${CARDIO_MAX_MINUTES}" step="1" value="${cardioTarget('bici')}" required>
+              </div>
+              <div class="field">
+                <label for="targetEliptica">Elíptica (min)</label>
+                <input id="targetEliptica" name="eliptica" type="number" inputmode="numeric" min="${CARDIO_MIN_MINUTES}" max="${CARDIO_MAX_MINUTES}" step="1" value="${cardioTarget('eliptica')}" required>
+              </div>
+              <div class="field">
+                <label for="targetCinta">Cinta (min)</label>
+                <input id="targetCinta" name="cinta" type="number" inputmode="numeric" min="${CARDIO_MIN_MINUTES}" max="${CARDIO_MAX_MINUTES}" step="1" value="${cardioTarget('cinta')}" required>
+              </div>
+            </div>
+            <button class="btn btn-primary" type="submit">Guardar objetivos</button>
+          </form>
+          <p class="hint">Puedes anotar más minutos que el objetivo: el exceso se refleja en el total semanal. Al cambiarlos, la adherencia de la semana se recalcula.</p>
+        </section>
+
         <section class="card settings-card" aria-labelledby="installTitle">
           <h2 id="installTitle">Instalar en la tablet</h2>
           <p>Puedes usar el cuaderno como una app en pantalla completa y sin conexión.</p>
@@ -1492,7 +1943,7 @@
             <button class="btn btn-outline" type="button" data-action="import">${ic('upload')} Importar copia</button>
             <button class="btn btn-danger" type="button" data-action="reset-all">${ic('trash')} Borrar todos los datos</button>
           </div>
-          <p class="hint">Se guardan ajustes, sesiones, pesos corporales y registro de bici.</p>
+          <p class="hint">Se guardan ajustes, perfil, sesiones, pesos corporales y registro de cardio (con sus kcal).</p>
         </section>
       </div>`;
   }
@@ -1502,11 +1953,11 @@
   function exportData() {
     const payload = {
       app: 'cuaderno-shua',
-      version: 1,
+      version: 3,
       exportedAt: new Date().toISOString(),
       settings: state.settings,
       sessions: state.sessions,
-      bike: state.bike,
+      cardio: state.cardio,
       weights: state.weights
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -1537,7 +1988,7 @@
       imported.settings.onboarded = true;
       openConfirm({
         title: '¿Importar copia de seguridad?',
-        message: 'Se reemplazarán los datos actuales de la tablet (ajustes, sesiones, pesos y bici) por los de la copia. Esta acción no se puede deshacer.',
+        message: 'Se reemplazarán los datos actuales de la tablet (ajustes, sesiones, pesos y cardio) por los de la copia. Esta acción no se puede deshacer.',
         confirmText: 'Importar copia',
         onConfirm: () => {
           state = imported;
@@ -1571,6 +2022,142 @@
     }
   }
 
+  /* ---------- Modal de cardio ---------- */
+
+  function setCardioError(message) {
+    const el = document.getElementById('cardioFormError');
+    if (!el) return;
+    el.textContent = message;
+    el.hidden = !message;
+  }
+
+  function updateCardioModalStatus() {
+    const input = document.getElementById('cardioMinutes');
+    const typeEl = document.getElementById('cardioType');
+    const status = document.getElementById('cardioFormStatus');
+    const hint = document.getElementById('cardioModalHint');
+    if (!input || !typeEl || !status) return;
+    const type = CARDIO_TYPES[typeEl.value] ? typeEl.value : 'bici';
+    const def = CARDIO_TYPES[type];
+    const target = cardioTarget(type);
+    if (hint) hint.textContent = `Objetivo de ${def.name}: ${target} min. Puedes anotar más o menos; el día cuenta si llegas.`;
+    const minutes = parseNum(input.value);
+    const valid = minutes !== null && Number.isInteger(minutes) && minutes >= CARDIO_MIN_MINUTES && minutes <= CARDIO_MAX_MINUTES;
+    status.classList.toggle('is-met', valid && minutes >= target);
+    status.classList.toggle('is-partial', valid && minutes < target);
+    status.classList.toggle('is-error', !valid);
+    if (!valid) {
+      status.textContent = `Introduce entre ${CARDIO_MIN_MINUTES} y ${CARDIO_MAX_MINUTES} minutos.`;
+    } else if (minutes >= target) {
+      const over = minutes - target;
+      status.textContent = over > 0
+        ? `Con ${minutes} min cumples el objetivo de ${target} min (+${over} min extra).`
+        : `Con ${minutes} min cumples justo el objetivo de ${target} min.`;
+    } else {
+      status.textContent = `Con ${minutes} min te faltan ${target - minutes} min para el objetivo de ${target} min.`;
+    }
+    modalRoot.querySelectorAll('.cardio-quick .quick-chip').forEach((chip) => {
+      chip.classList.toggle('is-active', valid && Number(chip.dataset.minutes) === minutes);
+    });
+    if (valid) setCardioError('');
+  }
+
+  function selectCardioModalType(type) {
+    if (!CARDIO_TYPES[type]) return;
+    const hidden = document.getElementById('cardioType');
+    const input = document.getElementById('cardioMinutes');
+    if (!hidden || !input) return;
+    hidden.value = type;
+    modalRoot.querySelectorAll('.cardio-modal-type').forEach((btn) => {
+      const active = btn.dataset.type === type;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    const form = modalRoot.querySelector('form[data-form="cardio"]');
+    const date = form?.dataset.date;
+    const existing = date ? state.cardio[date] : null;
+    const minutes = existing && existing.type === type ? existing.minutes : lastCardioMinutes(type);
+    input.value = String(minutes);
+    updateCardioModalStatus();
+  }
+
+  function stepCardioMinutes(delta) {
+    const input = document.getElementById('cardioMinutes');
+    const typeEl = document.getElementById('cardioType');
+    if (!input) return;
+    const type = typeEl && CARDIO_TYPES[typeEl.value] ? typeEl.value : 'bici';
+    const current = parseNum(input.value);
+    const base = current !== null && Number.isFinite(current) ? Math.round(current) : cardioTarget(type);
+    input.value = String(clamp(base + delta, CARDIO_MIN_MINUTES, CARDIO_MAX_MINUTES));
+    updateCardioModalStatus();
+  }
+
+  function setCardioQuickMinutes(minutes) {
+    const input = document.getElementById('cardioMinutes');
+    if (!input) return;
+    input.value = String(minutes);
+    updateCardioModalStatus();
+  }
+
+  function openCardioModal(date, type) {
+    if (!CARDIO_TYPES[type]) type = 'bici';
+    const existing = state.cardio[date] || null;
+    const minutes = existing && existing.type === type ? existing.minutes : lastCardioMinutes(type);
+    const typeButtons = CARDIO_ORDER.map((t) => {
+      const def = CARDIO_TYPES[t];
+      const active = t === type;
+      return `
+        <button type="button" class="cardio-type cardio-modal-type ${active ? 'is-active' : ''}" data-action="cardio-pick-type" data-type="${t}" aria-pressed="${active ? 'true' : 'false'}">
+          ${ic(def.icon)}
+          <span class="cardio-type-label">${def.label}</span>
+          <span class="cardio-type-target">Objetivo ${cardioTarget(t)}′</span>
+        </button>`;
+    }).join('');
+    const quickButtons = CARDIO_QUICK_MINUTES.map((m) => `<button type="button" class="quick-chip" data-action="cardio-quick" data-minutes="${m}">${m}′</button>`).join('');
+    modalRoot.innerHTML = `
+      <div class="modal-backdrop" data-modal-backdrop="true">
+        <section class="modal cardio-modal" role="dialog" aria-modal="true" aria-labelledby="cardioModalTitle">
+          <header class="modal-head">
+            <div>
+              <p class="eyebrow">Cardio · ${esc(capitalize(formatDateLong(date)))}</p>
+              <h2 id="cardioModalTitle">${existing ? 'Editar cardio' : 'Registrar cardio'}</h2>
+              <p id="cardioModalHint"></p>
+            </div>
+            <button type="button" class="icon-btn" data-action="close-modal" aria-label="Cerrar registro de cardio">${ic('x')}</button>
+          </header>
+          <form class="cardio-form" data-form="cardio" data-date="${esc(date)}" novalidate>
+            <input type="hidden" name="type" id="cardioType" value="${type}">
+            <div class="cardio-types" role="group" aria-label="Modalidad de cardio">${typeButtons}</div>
+            <div class="cardio-minutes-row">
+              <button type="button" class="stepper-btn" data-action="cardio-step" data-delta="-5" aria-label="Restar 5 minutos">${ic('minus')}</button>
+              <label class="cardio-minutes-field">
+                <input id="cardioMinutes" name="minutes" type="number" inputmode="numeric" min="${CARDIO_MIN_MINUTES}" max="${CARDIO_MAX_MINUTES}" step="1" value="${minutes}" autocomplete="off" aria-label="Minutos de cardio">
+                <span>min</span>
+              </label>
+              <button type="button" class="stepper-btn" data-action="cardio-step" data-delta="5" aria-label="Sumar 5 minutos">${ic('plus')}</button>
+            </div>
+            <div class="cardio-quick" role="group" aria-label="Minutos rápidos">${quickButtons}</div>
+            <div class="field cardio-kcal-field">
+              <label for="cardioKcal">Calorías quemadas (kcal)</label>
+              <input id="cardioKcal" name="kcal" type="number" inputmode="numeric" min="${KCAL_MIN}" max="${KCAL_MAX}" step="1" value="${existing && Number.isFinite(existing.kcal) ? existing.kcal : ''}" placeholder="Las que indique la máquina" autocomplete="off" required>
+            </div>
+            <p class="cardio-form-status" id="cardioFormStatus" aria-live="polite"></p>
+            <p class="form-error" id="cardioFormError" hidden></p>
+            <div class="modal-actions cardio-form-actions">
+              ${existing ? `<button type="button" class="btn btn-danger" data-action="clear-cardio" data-date="${esc(date)}">${ic('trash')} Quitar registro</button>` : ''}
+              <div class="cardio-form-buttons">
+                <button type="button" class="btn btn-outline" data-action="close-modal">Cancelar</button>
+                <button type="submit" class="btn btn-primary">${ic('check')} ${existing ? 'Guardar cambios' : 'Registrar cardio'}</button>
+              </div>
+            </div>
+          </form>
+        </section>
+      </div>`;
+    document.body.classList.add('modal-open');
+    updateCardioModalStatus();
+    (modalRoot.querySelector('.cardio-modal-type.is-active') || modalRoot.querySelector('.cardio-modal-type'))?.focus();
+  }
+
   /* ---------- Acciones de la interfaz ---------- */
 
   function updateWeekStatus() {
@@ -1589,13 +2176,35 @@
     const action = btn.dataset.action;
     if (!action) return;
 
-    if (action === 'toggle-bike') {
+    if (action === 'open-cardio') {
+      openCardioModal(btn.dataset.date, btn.dataset.type);
+      return;
+    }
+
+    if (action === 'cardio-pick-type') {
+      selectCardioModalType(btn.dataset.type);
+      return;
+    }
+
+    if (action === 'cardio-step') {
+      stepCardioMinutes(Number(btn.dataset.delta) || 0);
+      return;
+    }
+
+    if (action === 'cardio-quick') {
+      setCardioQuickMinutes(Number(btn.dataset.minutes));
+      return;
+    }
+
+    if (action === 'clear-cardio') {
       const date = btn.dataset.date;
-      if (state.bike[date]) delete state.bike[date];
-      else state.bike[date] = true;
-      save();
-      render();
-      showToast(state.bike[date] ? 'Bici de 60 min marcada como completada' : 'Bici desmarcada');
+      if (state.cardio[date]) {
+        delete state.cardio[date];
+        closeModal();
+        save();
+        render();
+        showToast('Registro de cardio eliminado');
+      }
       return;
     }
 
@@ -1750,7 +2359,7 @@
     if (action === 'reset-all') {
       openConfirm({
         title: '¿Borrar todos los datos?',
-        message: 'Se eliminarán el objetivo, las sesiones, los pesos corporales y el registro de bici de esta tablet. Exporta antes una copia si quieres conservarlos.',
+        message: 'Se eliminarán el objetivo, las sesiones, los pesos corporales y el registro de cardio de esta tablet. Exporta antes una copia si quieres conservarlos.',
         confirmText: 'Borrar todo',
         danger: true,
         onConfirm: () => {
@@ -1841,6 +2450,7 @@
       return;
     }
     if (e.target.id === 'weekInput') updateWeekStatus();
+    if (e.target.id === 'cardioMinutes') updateCardioModalStatus();
   }
 
   function setOnboardingError(message) {
@@ -1848,6 +2458,23 @@
     if (!el) return;
     el.textContent = message;
     el.hidden = !message;
+  }
+
+  function readProfileFields(fd) {
+    const name = String(fd.get('name') || '').trim();
+    const sex = String(fd.get('sex') || '');
+    const ageRaw = parseNum(fd.get('age'));
+    const heightRaw = parseNum(fd.get('height'));
+    if (!name) return { error: 'Introduce tu nombre.' };
+    if (name.length > PROFILE_LIMITS.nameMax) return { error: `El nombre no puede superar ${PROFILE_LIMITS.nameMax} caracteres.` };
+    if (sex !== 'm' && sex !== 'f') return { error: 'Elige tu sexo.' };
+    if (ageRaw === null || !Number.isFinite(ageRaw) || ageRaw < PROFILE_LIMITS.ageMin || ageRaw > PROFILE_LIMITS.ageMax) {
+      return { error: `Introduce una edad válida (entre ${PROFILE_LIMITS.ageMin} y ${PROFILE_LIMITS.ageMax} años).` };
+    }
+    if (heightRaw === null || !Number.isFinite(heightRaw) || heightRaw < PROFILE_LIMITS.heightMin || heightRaw > PROFILE_LIMITS.heightMax) {
+      return { error: `Introduce una altura válida (entre ${PROFILE_LIMITS.heightMin} y ${PROFILE_LIMITS.heightMax} cm).` };
+    }
+    return { name, sex, age: Math.round(ageRaw), heightCm: Math.round(heightRaw) };
   }
 
   function handleSubmit(e) {
@@ -1858,6 +2485,11 @@
     const fd = new FormData(form);
 
     if (kind === 'onboarding') {
+      const profile = readProfileFields(fd);
+      if (profile.error) {
+        setOnboardingError(profile.error);
+        return;
+      }
       const goal = parseNum(fd.get('goalWeight'));
       const start = parseNum(fd.get('startWeight'));
       if (goal === null || goal < 30 || goal > 300) {
@@ -1873,6 +2505,10 @@
         return;
       }
       setOnboardingError('');
+      state.settings.name = profile.name;
+      state.settings.sex = profile.sex;
+      state.settings.age = profile.age;
+      state.settings.heightCm = profile.heightCm;
       state.settings.goalWeight = goal;
       state.settings.startWeight = start;
       state.settings.planStartMonday = toISO(mondayOf(todayDate()));
@@ -1881,6 +2517,22 @@
       if (location.hash && location.hash !== '#hoy') history.replaceState(null, '', '#hoy');
       render();
       showToast('Objetivo guardado. ¡A entrenar!');
+      return;
+    }
+
+    if (kind === 'personal') {
+      const profile = readProfileFields(fd);
+      if (profile.error) {
+        showToast(profile.error, 'error');
+        return;
+      }
+      state.settings.name = profile.name;
+      state.settings.sex = profile.sex;
+      state.settings.age = profile.age;
+      state.settings.heightCm = profile.heightCm;
+      save();
+      render();
+      showToast('Perfil guardado');
       return;
     }
 
@@ -1914,6 +2566,49 @@
       save();
       render();
       showToast(`Semana ${week} guardada`);
+      return;
+    }
+
+    if (kind === 'cardio-targets') {
+      const targets = {};
+      for (const type of CARDIO_ORDER) {
+        const raw = String(fd.get(type) ?? '').trim();
+        const value = parseNum(raw);
+        if (value === null || !Number.isInteger(value) || value < CARDIO_MIN_MINUTES || value > CARDIO_MAX_MINUTES) {
+          showToast(`Introduce minutos válidos para ${CARDIO_TYPES[type].label.toLowerCase()} (entre ${CARDIO_MIN_MINUTES} y ${CARDIO_MAX_MINUTES}).`, 'error');
+          return;
+        }
+        targets[type] = value;
+      }
+      state.settings.cardioTargets = targets;
+      save();
+      render();
+      showToast('Objetivos de cardio guardados');
+      return;
+    }
+
+    if (kind === 'cardio') {
+      const date = form.dataset.date;
+      const type = String(fd.get('type') || '');
+      const minutes = parseNum(fd.get('minutes'));
+      const kcal = parseNum(fd.get('kcal'));
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || '')) || !CARDIO_TYPES[type]) {
+        setCardioError('No se pudo guardar el registro. Vuelve a intentarlo.');
+        return;
+      }
+      if (minutes === null || !Number.isInteger(minutes) || minutes < CARDIO_MIN_MINUTES || minutes > CARDIO_MAX_MINUTES) {
+        setCardioError(`Introduce minutos válidos (entre ${CARDIO_MIN_MINUTES} y ${CARDIO_MAX_MINUTES}).`);
+        return;
+      }
+      if (kcal === null || !Number.isInteger(kcal) || kcal < KCAL_MIN || kcal > KCAL_MAX) {
+        setCardioError(`Introduce las calorías quemadas (entre ${KCAL_MIN} y ${KCAL_MAX} kcal).`);
+        return;
+      }
+      state.cardio[date] = { type, minutes, kcal };
+      save();
+      closeModal();
+      render();
+      showToast(`Cardio guardado: ${CARDIO_TYPES[type].label} ${minutes} min · ${formatKcal(kcal)} kcal`);
       return;
     }
 

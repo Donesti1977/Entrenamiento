@@ -1,7 +1,7 @@
 {
   "name": "Cuaderno de Entrenamiento SHUA",
   "short_name": "Cuaderno SHUA",
-  "description": "Plan semanal de fuerza en máquinas SHUA: rutinas A y B, registro serie por serie, bici y peso corporal.",
+  "description": "Plan semanal de fuerza en máquinas SHUA: rutinas A y B, registro serie por serie, cardio y peso corporal.",
   "lang": "es",
   "dir": "ltr",
   "start_url": "./index.html",
